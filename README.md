@@ -1,82 +1,60 @@
 # CNN Hardware Accelerator in Verilog
 
-> An FPGA-oriented, parameterised convolution engine implemented in Verilog HDL.
+A parameterised FPGA-oriented RTL implementation of a multi-channel 3x3 CNN convolution engine for Artix-7-class devices.
 
-This repository contains a compact hardware implementation of the core computation behind a convolutional neural network: a multi-channel 3 x 3 convolution. It is designed as a learning and portfolio project for RTL design, verification, and FPGA development workflows.
+## Highlights
 
-## What is implemented
-
-- 3 x 3 convolution using multiply-accumulate (MAC) operations
-- 3 input channels and 8 output channels by default
-- 8-bit input and weight data paths
-- 32-bit signed accumulators
-- Parameterised data width, accumulator width, input-channel count, and output-channel count
-- A registered convolution output stage
-- A Verilog testbench for behavioural simulation
+- 3x3 multiply-accumulate datapath
+- Configurable input/output channel counts
+- Configurable pixel, weight, and accumulator widths
+- Signed two's-complement arithmetic
+- Registered result and one-cycle valid pulse per output filter
+- Self-checking behavioural testbench
+- Vivado-compatible Verilog-2001 source
 
 ## Architecture
 
-```text
-cnn_top
-└── conv_output                 # Creates one path per output channel
-    └── conv_channel x 8        # Sums contributions from input channels
-        └── conv_core x 3       # Computes one 3 x 3 MAC per input channel
-```
+cnn_top -> conv_output -> conv_channel x OUT_CH -> conv_core x IN_CH
 
-For every output channel, the design accepts a 3 x 3 window from each input channel and the associated 3 x 3 kernel weights. Each `conv_core` produces a channel contribution; `conv_channel` adds the contributions to create one output accumulator value.
+Each transaction presents one 3x3 window for every input channel and one 3x3 kernel for every input/output-channel pair. When valid_in is sampled high on a rising edge, the results are registered and valid_out pulses high for that result cycle.
 
-## Repository structure
+## Default interface
 
-| File | Purpose |
-| --- | --- |
-| `cnn_top.v` | Top-level module |
-| `conv_output.v` | Generates the output-channel convolution paths |
-| `conv_channel.v` | Aggregates convolution results across input channels |
-| `conv_core.v` | Performs one 3 x 3 multiply-accumulate operation |
-| `tb_cnn_top.v` | Behavioural simulation testbench |
-
-## Interface summary
-
-| Signal | Width (default) | Description |
+| Signal | Width | Description |
 | --- | ---: | --- |
-| `clk` | 1 | System clock |
-| `rstn` | 1 | Active-low reset |
-| `valid_in` | 1 | Marks a valid input window and weight bank |
-| `window_in` | 216 bits | 3 x 3 pixels across 3 input channels |
-| `weight_bank` | 1728 bits | 3 x 3 weights for 8 filters across 3 input channels |
-| `valid_out` | 8 bits | Valid signal for each output channel |
-| `acc_out` | 256 bits | Eight 32-bit accumulated convolution outputs |
+| clk | 1 | Rising-edge clock |
+| rstn | 1 | Active-low synchronous reset |
+| valid_in | 1 | Input transaction qualifier |
+| window_in | 216 | 3 channels x 9 pixels x 8 bits |
+| weight_bank | 1728 | 8 filters x 3 channels x 9 weights x 8 bits |
+| valid_out | 8 | One-cycle result-valid pulse per filter |
+| acc_out | 256 | 8 signed 32-bit accumulators |
 
-## Simulating the design
+The packed buses use the same filter/channel ordering as the RTL part-selects.
 
-With [Icarus Verilog](https://steveicarus.github.io/iverilog/) installed:
+## Run the simulation
 
-```bash
-iverilog -o sim tb_cnn_top.v cnn_top.v conv_output.v conv_channel.v conv_core.v
-vvp sim
-```
+With Icarus Verilog installed:
 
-The included testbench applies the values 1 through 9 to every input-channel window and sets all weights to 1. The expected accumulated result per output channel is:
+    iverilog -g2012 -Wall -o sim tb_cnn_top.v cnn_top.v conv_output.v conv_channel.v conv_core.v
+    vvp sim
 
-```text
-3 channels x (1 + 2 + ... + 9) = 3 x 45 = 135
-```
+The self-checking testbench drives values 1..9 into each input channel with unit weights and expects 3 x (1+...+9) = 135 on every output channel. A non-zero simulator exit code indicates failure.
 
-The testbench checks the data path through a valid input pulse and reports the output validity and first accumulator result.
+## Project files
 
-## Next improvements
+- cnn_top.v: parameterised top-level wrapper
+- conv_output.v: output-filter replication and bus slicing
+- conv_channel.v: input-channel accumulation
+- conv_core.v: single 3x3 signed MAC
+- tb_cnn_top.v: self-checking simulation
+- artix7_config.xdc: Artix-7 configuration constraints
+- PNG/JPG files: architecture, synthesis, power, and waveform evidence
 
-- Add self-checking assertions to the testbench
-- Add waveform screenshots and a Vivado simulation report
-- Add synthesis, timing, and resource-utilisation results after rerunning the design
-- Add activation, bias, and feature-map buffering modules
-- Support configurable stride, padding, and quantisation
+## Next steps
 
-## Author
-
-**D. Giridhar**  
-[LinkedIn](https://www.linkedin.com/in/duddekunta-giridhar-799b88302/) · [GitHub](https://github.com/DGiridhar2085)
+Add bias and activation stages, line buffers for streaming feature maps, stride/padding controls, and synthesis/timing/resource reports for a target board.
 
 ## License
 
-This project is available under the MIT License.
+MIT
